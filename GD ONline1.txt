@@ -1,4 +1,4 @@
-﻿/*****************************************************************
+/*****************************************************************
  Geometry Dash — Server-Integrated 800x500 Clone (Final Fixed Edition)
 *****************************************************************/
 (function () {
@@ -3315,6 +3315,45 @@ usernameInput.style.cssText = `
     ctx.fillStyle = 'rgba(255, 150, 50, 0.7)';
     ctx.fillRect(0, GAME.groundY, GAME.width, 4);
 
+    // Draw editor obstacles when in editor mode
+    if (inEditor && editorState.level && editorState.level.obstacles) {
+      // Draw grid if enabled
+      if (editorState.snapToGrid) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 1;
+        
+        // Vertical lines
+        for (let x = -(editorState.viewOffset % editorState.gridSize); x < GAME.width; x += editorState.gridSize) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, GAME.height);
+          ctx.stroke();
+        }
+        
+        // Horizontal lines
+        for (let y = 0; y < GAME.height; y += editorState.gridSize) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(GAME.width, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      
+      // Draw obstacles
+      editorState.level.obstacles.forEach(ob => {
+        const sx = Math.round(ob.x - editorState.viewOffset);
+        if (sx < -200 || sx > GAME.width + 200) return;
+        drawObstacle(ob, sx);
+        
+        if (editorState.selectedObject === ob) {
+          ctx.strokeStyle = '#ffd200';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(sx - 3, ob.y - 3, ob.w + 6, ob.h + 6);
+        }
+      });
+    }
 
     if (inGame && levelPlayState) {
       for (const ob of levelPlayState.level.obstacles) {
