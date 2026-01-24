@@ -267,13 +267,67 @@
 
   /* ---------- Wave Mode ---------- */
   const waveMode = {
-    hitboxWidth: 20,
-    hitboxHeight: 20,
+    hitboxWidth: 24, // Reduced from 34
+    hitboxHeight: 24, // Reduced from 34
     iconWidth: 34,
     iconHeight: 34,
     waveSpeed: 400,
     waveGravity: 1200
   };
+
+
+  /* ---------- Spike hitbox reduction ---------- */
+  function getSpikeHitbox(ob) {
+    // Smaller rectangle inside the spike (like real GD)
+    const widthReduction = 8; // Reduce width by 8px
+    const heightReduction = 8; // Reduce height by 8px
+    const offsetX = widthReduction / 2;
+    const offsetY = heightReduction / 2;
+    
+    return {
+      x: ob.x + offsetX,
+      y: ob.y + offsetY,
+      w: ob.w - widthReduction,
+      h: ob.h - heightReduction
+    };
+  }
+
+
+  /* ---------- Yellow Orb functionality ---------- */
+  const yellowOrb = {
+    width: 30,
+    height: 30,
+    collected: false,
+    effect: function(player) {
+      if (GAME.mode === 'cube' && !player.onGround) {
+        player.vy = GAME.jumpV; // Jump boost
+        createOrbEffect(player.x + player.w/2, player.y + player.h/2, '#ffd200');
+        return true;
+      }
+      return false;
+    }
+  };
+
+
+  /* ---------- Orb effects ---------- */
+  function createOrbEffect(x, y, color) {
+    for (let i = 0; i < 12; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 50 + Math.random() * 150;
+      const size = 2 + Math.random() * 4;
+      
+      player.gravityOrbs.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: size,
+        gravity: GAME.gravity,
+        life: 0.8,
+        color: color
+      });
+    }
+  }
 
 
   /* ---------- Main Level (Updated with new features) ---------- */
@@ -288,8 +342,12 @@
       { x: 650, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
       { x: 800, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
       { x: 950, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
+      // Add a yellow orb before a jump section
+      { x: 1100, y: GAME.groundY - 150, w: 30, h: 30, type: 'yellowOrb', rotation: 0 },
       { x: 1133, y: GAME.groundY - 80, w: 80, h: 18, type: 'block', rotation: 0 },
       { x: 1250, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
+      // Add another yellow orb
+      { x: 1400, y: GAME.groundY - 200, w: 30, h: 30, type: 'yellowOrb', rotation: 0 },
       { x: 1466, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
       { x: 1600, y: GAME.groundY - 28, w: 26, h: 28, type: 'spike', rotation: 0 },
       { x: 1799, y: GAME.groundY - 150, w: 120, h: 18, type: 'platform', rotation: 0 },
@@ -299,6 +357,8 @@
       // New features
       { x: 2500, y: GAME.groundY - 40, w: 40, h: 40, type: 'gravityPortal', rotation: 0, gravityType: 'flip' },
       { x: 2700, y: 100, w: 40, h: 40, type: 'speedPortal', rotation: 0, speedMode: 'fast' },
+      // Yellow orb after speed portal
+      { x: 2850, y: GAME.groundY - 100, w: 30, h: 30, type: 'yellowOrb', rotation: 0 },
       { x: 2900, y: GAME.groundY - 60, w: 120, h: 30, type: 'textLabel', rotation: 0, text: 'Gravity Zone!', color: '#ff00ff' },
       { x: 3100, y: GAME.groundY - 40, w: 40, h: 40, type: 'gravityPortal', rotation: 0, gravityType: 'normal' }
     ]
@@ -1199,6 +1259,7 @@ usernameInput.style.cssText = `
         <option value="gravityPortal">Gravity Portal</option>
         <option value="speedPortal">Speed Portal</option>
         <option value="textLabel">Text Label</option>
+        <option value="yellowOrb">Yellow Orb</option>
       </select>
     `;
     const typeSelect = typeSection.querySelector('#typeSelect');
@@ -1541,6 +1602,15 @@ usernameInput.style.cssText = `
             rotation: 0,
             text: text.substring(0, 30),
             color: '#ffffff'
+          };
+        } else if (editorState.placeType === 'yellowOrb') {
+          ob = { 
+            x: worldX, 
+            y: worldY,
+            w: 30, 
+            h: 30, 
+            type: 'yellowOrb',
+            rotation: 0
           };
         }
         
@@ -3279,88 +3349,114 @@ usernameInput.style.cssText = `
       }
       
       let hit = false;
+      let collectedOrb = false;
       
       for (const ob of levelPlayState.level.obstacles) {
         const screenX = Math.round(ob.x - levelPlayState.offsetX);
-        const obBox = { x: screenX, y: ob.y, w: ob.w, h: ob.h };
         
-        if (rectsOverlap(pbox, obBox)) {
-          if (ob.type === 'spike') {
+        if (ob.type === 'spike') {
+          // Use smaller spike hitbox
+          const spikeHitbox = getSpikeHitbox({
+            x: screenX,
+            y: ob.y,
+            w: ob.w,
+            h: ob.h
+          });
+          
+          if (rectsOverlap(pbox, spikeHitbox)) {
             hit = true;
             break;
-          } else if (ob.type === 'block' || ob.type === 'platform') {
-            if (mode === 'cube') {
-              const playerBottom = player.prevY + player.h;
-              const playerTop = player.prevY;
-              const blockTop = ob.y;
-              const blockBottom = ob.y + ob.h;
-              const tolerance = 10;
-              
-              if (playerBottom <= blockTop + tolerance && player.vy > 0) {
-                player.y = ob.y - player.h;
-                player.vy = 0;
-                player.onGround = true;
-                player.cubeRotationSpeed = 0;
-                player.rotation = 0;
-              } 
-              else if (playerTop >= blockBottom - tolerance && player.vy < 0) {
-                player.y = ob.y + ob.h;
-                player.vy = 0;
-              }
-              else {
+          }
+        } else {
+          const obBox = { x: screenX, y: ob.y, w: ob.w, h: ob.h };
+          
+          if (rectsOverlap(pbox, obBox)) {
+            if (ob.type === 'block' || ob.type === 'platform') {
+              if (mode === 'cube') {
+                const playerBottom = player.prevY + player.h;
+                const playerTop = player.prevY;
+                const blockTop = ob.y;
+                const blockBottom = ob.y + ob.h;
+                const tolerance = 10;
+                
+                if (playerBottom <= blockTop + tolerance && player.vy > 0) {
+                  player.y = ob.y - player.h;
+                  player.vy = 0;
+                  player.onGround = true;
+                  player.cubeRotationSpeed = 0;
+                  player.rotation = 0;
+                } 
+                else if (playerTop >= blockBottom - tolerance && player.vy < 0) {
+                  player.y = ob.y + ob.h;
+                  player.vy = 0;
+                }
+                else {
+                  hit = true;
+                  break;
+                }
+              } else {
                 hit = true;
                 break;
               }
-            } else {
-              hit = true;
-              break;
-            }
-          } else if (ob.type === 'cubePortal') {
-            GAME.mode = 'cube';
-            updatePlayerAppearance();
-            player.trail = [];
-            player.vy = 0;
-          } else if (ob.type === 'wavePortal') {
-            GAME.mode = 'wave';
-            updatePlayerAppearance();
-            player.vy = 0;
-          } else if (ob.type === 'normalSpeedPortal') {
-            GAME.speedMultiplier = 1.0;
-          } else if (ob.type === 'gravityPortal') {
-            if (GAME.flipCooldown <= 0) {
-              GAME.flipCooldown = 0.5;
-              
-              if (ob.gravityType === 'flip') {
-                GAME.gravity = -GAME.gravity;
-                GAME.jumpV = -GAME.jumpV;
-                player.gravityFlipped = !player.gravityFlipped;
+            } else if (ob.type === 'cubePortal') {
+              GAME.mode = 'cube';
+              updatePlayerAppearance();
+              player.trail = [];
+              player.vy = 0;
+            } else if (ob.type === 'wavePortal') {
+              GAME.mode = 'wave';
+              updatePlayerAppearance();
+              player.vy = 0;
+            } else if (ob.type === 'normalSpeedPortal') {
+              GAME.speedMultiplier = 1.0;
+            } else if (ob.type === 'gravityPortal') {
+              if (GAME.flipCooldown <= 0) {
+                GAME.flipCooldown = 0.5;
                 
-                if (GAME.gravity > 0) {
+                if (ob.gravityType === 'flip') {
+                  GAME.gravity = -GAME.gravity;
+                  GAME.jumpV = -GAME.jumpV;
+                  player.gravityFlipped = !player.gravityFlipped;
+                  
+                  if (GAME.gravity > 0) {
+                    GAME.gravityMode = 'normal';
+                  } else {
+                    GAME.gravityMode = 'reverse';
+                  }
+                  
+                  // Create gravity orbs effect
+                  createGravityEffect(ob.x, ob.y + ob.h/2);
+                } else if (ob.gravityType === 'normal') {
+                  GAME.gravity = 1400;
+                  GAME.jumpV = -480;
+                  player.gravityFlipped = false;
                   GAME.gravityMode = 'normal';
-                } else {
+                } else if (ob.gravityType === 'reverse') {
+                  GAME.gravity = -1400;
+                  GAME.jumpV = 480;
+                  player.gravityFlipped = true;
                   GAME.gravityMode = 'reverse';
                 }
-                
-                // Create gravity orbs effect
-                createGravityEffect(ob.x, ob.y + ob.h/2);
-              } else if (ob.gravityType === 'normal') {
-                GAME.gravity = 1400;
-                GAME.jumpV = -480;
-                player.gravityFlipped = false;
-                GAME.gravityMode = 'normal';
-              } else if (ob.gravityType === 'reverse') {
-                GAME.gravity = -1400;
-                GAME.jumpV = 480;
-                player.gravityFlipped = true;
-                GAME.gravityMode = 'reverse';
               }
+            } else if (ob.type === 'speedPortal') {
+              const speedMode = SPEED_MODES.find(m => m.name === ob.speedMode) || SPEED_MODES[1];
+              GAME.speedMultiplier = speedMode.multiplier;
+              
+              // Create speed effect
+              createSpeedEffect(ob.x, ob.y + ob.h/2, speedMode.color);
+            } else if (ob.type === 'yellowOrb') {
+              // Collect yellow orb
+              if (yellowOrb.effect(player)) {
+                collectedOrb = true;
+                // Remove the orb from the level
+                const index = levelPlayState.level.obstacles.indexOf(ob);
+                if (index > -1) {
+                  levelPlayState.level.obstacles.splice(index, 1);
+                }
+              }
+            } else if (ob.type === 'textLabel') {
+              // Just a visual element, no collision
             }
-          } else if (ob.type === 'speedPortal') {
-            const speedMode = SPEED_MODES.find(m => m.name === ob.speedMode) || SPEED_MODES[1];
-            GAME.speedMultiplier = speedMode.multiplier;
-            
-            // Create speed effect
-            createSpeedEffect(ob.x, ob.y + ob.h/2, speedMode.color);
           }
         }
       }
@@ -3478,6 +3574,7 @@ usernameInput.style.cssText = `
 
 
   function drawObstacle(ob, sx) {
+    const time = Date.now() / 1000;
     ctx.save();
     
     if (ob.type.includes('Portal')) {
@@ -3574,6 +3671,38 @@ usernameInput.style.cssText = `
       // Draw text
       ctx.fillStyle = ob.color || '#ffffff';
       ctx.fillText(ob.text || 'Text', sx, ob.y);
+      
+    } else if (ob.type === 'yellowOrb') {
+      ctx.save();
+      ctx.translate(sx + ob.w/2, ob.y + ob.h/2);
+      
+      // Pulsating effect
+      const pulse = Math.sin(time * 5) * 0.1 + 0.9;
+      
+      // Outer glow
+      const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, ob.w/2);
+      gradient.addColorStop(0, 'rgba(255, 215, 0, 0.8)');
+      gradient.addColorStop(0.7, 'rgba(255, 200, 0, 0.4)');
+      gradient.addColorStop(1, 'rgba(255, 180, 0, 0)');
+      
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(0, 0, ob.w/2 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Inner core
+      ctx.fillStyle = '#ffd200';
+      ctx.beginPath();
+      ctx.arc(0, 0, ob.w/3, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Shine effect
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.beginPath();
+      ctx.arc(-ob.w/6, -ob.w/6, ob.w/8, 0, Math.PI * 2);
+      ctx.fill();
+      
+      ctx.restore();
       
     } else {
       if (ob.type === 'spike') {
